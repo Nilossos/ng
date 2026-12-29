@@ -1,0 +1,11 @@
+data/google-service-account.json
+data/drive.json
+data/*.db-wal
+data/*.db-shm
+.env
+.env.*
+*.pem
+*.key
+node_modules/
+.DS_Store
+Thumbs.db
