@@ -78,18 +78,34 @@ window.PointerCollision = (() => {
       return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     }
 
+    function viewSize() {
+      const view = document.documentElement;
+      return {
+        width: Math.max(1, root.clientWidth || view.clientWidth),
+        height: Math.max(1, root.clientHeight || view.clientHeight),
+      };
+    }
+
     function resizeCanvas() {
+      const size = viewSize();
       dpr = Math.min(2, window.devicePixelRatio || 1);
-      canvas.width = Math.max(1, Math.round(innerWidth * dpr));
-      canvas.height = Math.max(1, Math.round(innerHeight * dpr));
-      canvas.style.width = `${innerWidth}px`;
-      canvas.style.height = `${innerHeight}px`;
+      canvas.width = Math.max(1, Math.round(size.width * dpr));
+      canvas.height = Math.max(1, Math.round(size.height * dpr));
+      canvas.style.width = `${size.width}px`;
+      canvas.style.height = `${size.height}px`;
       dirty = true;
     }
 
+    let laidWidth = 0;
+    let laidHeight = 0;
+
     function layout() {
-      cols = Math.max(1, Math.ceil(innerWidth / PITCH));
-      rows = Math.max(1, Math.ceil(innerHeight / PITCH));
+      const size = viewSize();
+      if (size.width === laidWidth && size.height === laidHeight && heat.length) return;
+      laidWidth = size.width;
+      laidHeight = size.height;
+      cols = Math.max(1, Math.ceil(size.width / PITCH));
+      rows = Math.max(1, Math.ceil(size.height / PITCH));
       heat = new Float32Array(cols * rows);
       hoverIndex = -1;
       active.clear();
@@ -99,6 +115,7 @@ window.PointerCollision = (() => {
 
     layout();
     addEventListener('resize', layout);
+    if (window.ResizeObserver) new ResizeObserver(layout).observe(root);
 
     const pointerX = Motion.motionValue(-1e4);
     const pointerY = Motion.motionValue(-1e4);
@@ -241,7 +258,7 @@ window.PointerCollision = (() => {
       if (!dirty) return;
       dirty = false;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
       active.forEach((index) => {
         const value = heat[index];
         if (value <= 0.02) return;

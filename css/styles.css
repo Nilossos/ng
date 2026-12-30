@@ -10,7 +10,10 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: auto; }
+html {
+  scroll-behavior: auto;
+  scrollbar-gutter: stable;
+}
 body {
   margin: 0;
   color: var(--ink);
@@ -112,6 +115,7 @@ button { cursor: pointer; }
 .light-grid {
   position: fixed; inset: 0; z-index: 18;
   pointer-events: none;
+  overflow: hidden;
 }
 .light-grid canvas {
   display: block;
@@ -171,6 +175,7 @@ button { cursor: pointer; }
 .stage {
   position: fixed; inset: 0; z-index: 45;
   pointer-events: none;
+  overflow: hidden;
 }
 .stage[hidden] { display: none !important; }
 .stage-panel {
