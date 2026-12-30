@@ -2,13 +2,14 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openLibraryDb } from './db.mjs';
 import { downloadDriveFile, driveStatus, syncDrive } from './drive.mjs';
+import { openStore } from './store.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const drawingFile = path.join(root, 'data', 'drawing.json');
-const library = openLibraryDb(root);
-const port = Number(process.env.PORT || 8787);
+const library = await openStore(root);
+const portFromEnv = process.env.PORT;
+const port = Number(portFromEnv || 8787);
+const host = process.env.HOST || (portFromEnv ? '0.0.0.0' : '127.0.0.1');
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -127,9 +128,9 @@ function normalizeGallery(raw) {
   return { drawings: [] };
 }
 
-function readGallery() {
+async function readGallery() {
   try {
-    const gallery = normalizeGallery(JSON.parse(fs.readFileSync(drawingFile, 'utf8')));
+    const gallery = normalizeGallery(await library.readGallery());
     let changed = false;
     gallery.drawings.forEach((drawing, index) => {
       if (!drawing.id) {
@@ -137,17 +138,11 @@ function readGallery() {
         changed = true;
       }
     });
-    if (changed) writeJson(drawingFile, gallery);
+    if (changed) await library.writeGallery(gallery);
     return gallery;
   } catch {
     return { drawings: [] };
   }
-}
-
-function writeJson(file, data) {
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
-  fs.renameSync(tmp, file);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -156,7 +151,7 @@ const server = http.createServer(async (req, res) => {
   if (url.startsWith('/api/library')) {
     if (req.method === 'GET') {
       try {
-        send(res, 200, JSON.stringify(library.readLibrary()), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        send(res, 200, JSON.stringify(await library.readLibrary()), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       } catch {
         send(res, 500, 'Не удалось прочитать библиотеку');
       }
@@ -167,7 +162,7 @@ const server = http.createServer(async (req, res) => {
         const raw = await readBody(req);
         const data = JSON.parse(raw);
         if (!validLibrary(data)) return send(res, 400, 'Неверная структура JSON');
-        library.writeLibrary(data);
+        await library.writeLibrary(data);
         send(res, 200, JSON.stringify({ ok: true }), { 'Content-Type': 'application/json; charset=utf-8' });
       } catch {
         send(res, 400, 'Не удалось сохранить библиотеку');
@@ -185,7 +180,7 @@ const server = http.createServer(async (req, res) => {
     }
     try {
       const id = decodeURIComponent(url.slice('/api/photo/'.length).split('?')[0]);
-      const photo = library.photoById(id);
+      const photo = await library.photoById(id);
       if (!photo) return send(res, 404, 'Снимок не найден');
       if (photo.drive_file_id) {
         const file = await downloadDriveFile(root, photo.drive_file_id);
@@ -224,7 +219,7 @@ const server = http.createServer(async (req, res) => {
 
   if (url.startsWith('/api/drawing')) {
     if (req.method === 'GET') {
-      const gallery = readGallery();
+      const gallery = await readGallery();
       send(res, 200, JSON.stringify(gallery), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       return;
     }
@@ -233,10 +228,10 @@ const server = http.createServer(async (req, res) => {
         const raw = await readBody(req);
         const data = JSON.parse(raw);
         if (!validDrawing(data) || !data.strokes.length) return send(res, 400, 'Неверная структура рисунка');
-        const gallery = readGallery();
+        const gallery = await readGallery();
         gallery.drawings.push(cropDrawing(data));
         gallery.drawings = gallery.drawings.slice(-30);
-        writeJson(drawingFile, gallery);
+        await library.writeGallery(gallery);
         send(res, 200, JSON.stringify({ ok: true, drawings: gallery.drawings }), { 'Content-Type': 'application/json; charset=utf-8' });
       } catch {
         send(res, 400, 'Не удалось сохранить рисунок');
@@ -247,11 +242,11 @@ const server = http.createServer(async (req, res) => {
       try {
         const id = new URL(req.url, 'http://127.0.0.1').searchParams.get('id');
         if (!id) return send(res, 400, 'Нужен идентификатор рисунка');
-        const gallery = readGallery();
+        const gallery = await readGallery();
         const next = gallery.drawings.filter((drawing) => drawing.id !== id);
         if (next.length === gallery.drawings.length) return send(res, 404, 'Рисунок не найден');
         gallery.drawings = next;
-        writeJson(drawingFile, gallery);
+        await library.writeGallery(gallery);
         send(res, 200, JSON.stringify({ ok: true, drawings: gallery.drawings }), { 'Content-Type': 'application/json; charset=utf-8' });
       } catch {
         send(res, 400, 'Не удалось удалить рисунок');
@@ -279,8 +274,8 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(port, '127.0.0.1', async () => {
-  console.log(`Библиотека воспоминаний: http://127.0.0.1:${port}`);
+server.listen(port, host, async () => {
+  console.log(`Библиотека воспоминаний: http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`);
   if (driveStatus(root).ready) {
     try {
       const result = await syncDrive(root, library);

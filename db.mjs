@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { assembleLibrary, drawingFromRow, flattenLibrary, parseJson } from './library-model.mjs';
 
 export function openLibraryDb(root) {
   const dbFile = path.join(root, 'data', 'library.db');
   const jsonFile = path.join(root, 'data', 'library.json');
+  const drawingFile = path.join(root, 'data', 'drawing.json');
   const db = new DatabaseSync(dbFile);
   db.exec(`
     PRAGMA journal_mode = WAL;
@@ -61,113 +63,102 @@ export function openLibraryDb(root) {
       note TEXT,
       sort_order INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS drawings (
+      id TEXT PRIMARY KEY,
+      cols INTEGER NOT NULL,
+      rows INTEGER NOT NULL,
+      cell INTEGER NOT NULL,
+      gap INTEGER NOT NULL,
+      duration INTEGER NOT NULL,
+      strokes TEXT NOT NULL,
+      sort_order INTEGER NOT NULL
+    );
   `);
 
   const photoCount = db.prepare('SELECT COUNT(*) AS n FROM photos').get().n;
   if (!photoCount && fs.existsSync(jsonFile)) {
-    importLibrary(db, JSON.parse(fs.readFileSync(jsonFile, 'utf8')));
+    writeLibrary(db, JSON.parse(fs.readFileSync(jsonFile, 'utf8')));
+  }
+
+  const drawingCount = db.prepare('SELECT COUNT(*) AS n FROM drawings').get().n;
+  if (!drawingCount && fs.existsSync(drawingFile)) {
+    writeGallery(db, readSeedGallery(drawingFile));
   }
 
   return {
-    db,
-    readLibrary: () => readLibrary(db),
-    writeLibrary: (data) => writeLibrary(db, data),
-    photoById: (id) => db.prepare('SELECT * FROM photos WHERE id = ?').get(id),
-    upsertDrivePhoto: (photo) => upsertDrivePhoto(db, photo),
-    driveAlbums: () => db.prepare(`
+    kind: 'sqlite',
+    readLibrary: async () => readLibrary(db),
+    writeLibrary: async (data) => writeLibrary(db, data),
+    photoById: async (id) => db.prepare('SELECT * FROM photos WHERE id = ?').get(id),
+    upsertDrivePhoto: async (photo) => upsertDrivePhoto(db, photo),
+    driveAlbums: async () => db.prepare(`
       SELECT albums.id, albums.title, themes.id AS theme_id
       FROM albums JOIN themes ON themes.id = albums.theme_id
       WHERE themes.id = 'drive'
       ORDER BY albums.sort_order
     `).all(),
+    readGallery: async () => readGallery(db),
+    writeGallery: async (gallery) => writeGallery(db, gallery),
   };
 }
 
-function parseJson(value, fallback) {
+function readSeedGallery(file) {
   try {
-    return value ? JSON.parse(value) : fallback;
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (raw && Array.isArray(raw.drawings)) return { drawings: raw.drawings };
+    if (raw && Array.isArray(raw.strokes)) return { drawings: [raw] };
   } catch {
-    return fallback;
+    return { drawings: [] };
   }
+  return { drawings: [] };
 }
 
-function photoUrl(photo) {
-  return `/api/photo/${encodeURIComponent(photo.id)}`;
-}
-
-function importLibrary(db, data) {
-  writeLibrary(db, data, { keepLocalSrc: true });
-}
-
-function writeLibrary(db, data, options = {}) {
+function writeLibrary(db, data) {
+  const flat = flattenLibrary(data);
   db.exec('BEGIN');
   try {
     db.exec('DELETE FROM comments; DELETE FROM photos; DELETE FROM albums; DELETE FROM themes; DELETE FROM quotes;');
     db.prepare('INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-      .run('greeting', JSON.stringify(data.greeting || {}));
+      .run('greeting', JSON.stringify(flat.greeting));
 
-    (data.themes || []).forEach((theme, themeIndex) => {
+    flat.themes.forEach((theme) => {
       db.prepare(`
         INSERT INTO themes(id, title, kicker, blurb, accent, sort_order)
         VALUES(?, ?, ?, ?, ?, ?)
-      `).run(theme.id, theme.title || '', theme.kicker || '', theme.blurb || '', theme.accent || '', themeIndex);
-
-      (theme.cards || []).forEach((card, cardIndex) => {
-        const album = card.album || [];
-        db.prepare(`
-          INSERT INTO albums(id, theme_id, title, caption, preview_photo_id, tags, people, day, note, story, sort_order)
-          VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          card.id,
-          theme.id,
-          card.title || '',
-          card.caption || '',
-          album[0]?.id || null,
-          JSON.stringify(card.tags || []),
-          JSON.stringify(card.people || []),
-          card.day || '',
-          card.note || '',
-          JSON.stringify(card.story || []),
-          cardIndex,
-        );
-
-        album.forEach((shot, shotIndex) => {
-          const fallback = shotIndex === 0 ? (card.reactions || {}) : {};
-          const reactions = shot.reactions || fallback;
-          const rawSrc = shot.localSrc || shot.src || '';
-          const localSrc = rawSrc.startsWith('/api/photo/') ? '' : rawSrc;
-          db.prepare(`
-            INSERT INTO photos(
-              id, album_id, local_src, drive_file_id, mime, caption, description,
-              like_count, liked, warm_count, remember_count, sort_order
-            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `).run(
-            shot.id,
-            card.id,
-            localSrc,
-            shot.driveFileId || null,
-            shot.mime || '',
-            shot.caption || '',
-            shot.description || shot.caption || '',
-            Number(reactions.like || 0),
-            shot.liked || (shotIndex === 0 && card.liked) ? 1 : 0,
-            Number(reactions.warm || 0),
-            Number(reactions.remember || 0),
-            shotIndex,
-          );
-
-          const comments = (shot.comments && shot.comments.length) ? shot.comments : (shotIndex === 0 ? (card.comments || []) : []);
-          comments.forEach((comment, commentIndex) => {
-            db.prepare('INSERT INTO comments(photo_id, author, text, sort_order) VALUES(?, ?, ?, ?)')
-              .run(shot.id, comment.author || 'Гость', comment.text || '', commentIndex);
-          });
-        });
-      });
+      `).run(theme.id, theme.title, theme.kicker, theme.blurb, theme.accent, theme.sort_order);
     });
 
-    (data.quotes || []).forEach((quote, index) => {
+    flat.albums.forEach((album) => {
+      db.prepare(`
+        INSERT INTO albums(id, theme_id, title, caption, preview_photo_id, tags, people, day, note, story, sort_order)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        album.id, album.theme_id, album.title, album.caption, album.preview_photo_id,
+        album.tags, album.people, album.day, album.note, album.story, album.sort_order,
+      );
+    });
+
+    flat.photos.forEach((photo) => {
+      db.prepare(`
+        INSERT INTO photos(
+          id, album_id, local_src, drive_file_id, mime, caption, description,
+          like_count, liked, warm_count, remember_count, sort_order
+        ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        photo.id, photo.album_id, photo.local_src, photo.drive_file_id, photo.mime,
+        photo.caption, photo.description, photo.like_count, photo.liked,
+        photo.warm_count, photo.remember_count, photo.sort_order,
+      );
+    });
+
+    flat.comments.forEach((comment) => {
+      db.prepare('INSERT INTO comments(photo_id, author, text, sort_order) VALUES(?, ?, ?, ?)')
+        .run(comment.photo_id, comment.author, comment.text, comment.sort_order);
+    });
+
+    flat.quotes.forEach((quote) => {
       db.prepare('INSERT INTO quotes(text, note, sort_order) VALUES(?, ?, ?)')
-        .run(quote.text || '', quote.note || '', index);
+        .run(quote.text, quote.note, quote.sort_order);
     });
     db.exec('COMMIT');
   } catch (err) {
@@ -178,50 +169,14 @@ function writeLibrary(db, data, options = {}) {
 
 function readLibrary(db) {
   const greetingRow = db.prepare('SELECT value FROM meta WHERE key = ?').get('greeting');
-  const themes = db.prepare('SELECT * FROM themes ORDER BY sort_order').all().map((theme) => ({
-    id: theme.id,
-    title: theme.title,
-    kicker: theme.kicker,
-    blurb: theme.blurb,
-    accent: theme.accent,
-    cards: db.prepare('SELECT * FROM albums WHERE theme_id = ? ORDER BY sort_order').all(theme.id).map((album) => {
-      const photos = db.prepare('SELECT * FROM photos WHERE album_id = ? ORDER BY sort_order').all(album.id);
-      const preview = photos.find((photo) => photo.id === album.preview_photo_id) || photos[0];
-      return {
-        id: album.id,
-        title: album.title,
-        preview: preview ? photoUrl(preview) : '',
-        caption: album.caption,
-        tags: parseJson(album.tags, []),
-        people: parseJson(album.people, []),
-        day: album.day,
-        note: album.note,
-        story: parseJson(album.story, []),
-        album: photos.map((photo) => ({
-          id: photo.id,
-          src: photoUrl(photo),
-          localSrc: photo.local_src || '',
-          driveFileId: photo.drive_file_id || '',
-          mime: photo.mime || '',
-          caption: photo.caption || '',
-          description: photo.description || '',
-          liked: !!photo.liked,
-          reactions: {
-            like: photo.like_count,
-            warm: photo.warm_count,
-            remember: photo.remember_count,
-          },
-          comments: db.prepare('SELECT author, text FROM comments WHERE photo_id = ? ORDER BY sort_order').all(photo.id),
-        })),
-      };
-    }),
-  }));
-
-  return {
+  return assembleLibrary({
     greeting: greetingRow ? parseJson(greetingRow.value, {}) : {},
-    themes,
+    themes: db.prepare('SELECT * FROM themes ORDER BY sort_order').all(),
+    albums: db.prepare('SELECT * FROM albums ORDER BY sort_order').all(),
+    photos: db.prepare('SELECT * FROM photos ORDER BY sort_order').all(),
+    comments: db.prepare('SELECT * FROM comments ORDER BY sort_order').all(),
     quotes: db.prepare('SELECT text, note FROM quotes ORDER BY sort_order').all(),
-  };
+  });
 }
 
 function upsertDrivePhoto(db, photo) {
@@ -238,4 +193,37 @@ function upsertDrivePhoto(db, photo) {
     ) VALUES(?, ?, '', ?, ?, ?, ?, 0, 0, 0, 0, ?)
   `).run(photo.id, photo.albumId, photo.driveFileId, photo.mime, photo.caption, photo.caption, photo.sortOrder);
   return photo.id;
+}
+
+function readGallery(db) {
+  return {
+    drawings: db.prepare('SELECT * FROM drawings ORDER BY sort_order').all().map(drawingFromRow),
+  };
+}
+
+function writeGallery(db, gallery) {
+  const drawings = Array.isArray(gallery?.drawings) ? gallery.drawings : [];
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM drawings;');
+    drawings.forEach((drawing, index) => {
+      db.prepare(`
+        INSERT INTO drawings(id, cols, rows, cell, gap, duration, strokes, sort_order)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        drawing.id || `draw-${Date.now()}-${index}`,
+        Number(drawing.cols) || 1,
+        Number(drawing.rows) || 1,
+        Number(drawing.cell) || 20,
+        Number(drawing.gap) || 2,
+        Number(drawing.duration) || 0,
+        JSON.stringify(drawing.strokes || []),
+        index,
+      );
+    });
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }

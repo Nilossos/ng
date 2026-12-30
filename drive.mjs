@@ -119,7 +119,7 @@ export async function syncDrive(root, library) {
     if (files.length) groups.push({ id: `drive-${folder.id}`, title: folder.name, files });
   }
 
-  const data = library.readLibrary();
+  const data = await library.readLibrary();
   let theme = data.themes.find((item) => item.id === 'drive');
   if (!theme) {
     theme = {
@@ -179,6 +179,6 @@ export async function syncDrive(root, library) {
     card.preview = card.album[0]?.src || '';
   });
 
-  library.writeLibrary(data);
+  await library.writeLibrary(data);
   return { ok: true, albums: groups.length, photos: groups.reduce((sum, group) => sum + group.files.length, 0) };
 }
