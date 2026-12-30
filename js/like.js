@@ -71,7 +71,7 @@ window.LikeMotion = (() => {
 
     Motion.press(photo, (_el, down) => {
       if (!down.isTrusted || !isPhoto(down.target)) return;
-      const image = down.target.closest('.deck-card').querySelector('img');
+      const image = down.target.closest('.deck-card').querySelector('img, video');
       let dragged = false;
       const watch = () => { if (moved || isDragging()) dragged = true; };
       addEventListener('pointermove', watch);

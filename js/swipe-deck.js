@@ -32,8 +32,21 @@ window.SwipeDeck = (() => {
     root.setAttribute('aria-live', 'polite');
     root.tabIndex = 0;
 
+    function syncVideos() {
+      cards.forEach((card) => {
+        const video = card.el.querySelector('video');
+        if (!video) return;
+        if (card === order[0] && !card.flying) {
+          video.play().catch(() => {});
+        } else {
+          video.pause();
+        }
+      });
+    }
+
     function emitChange() {
       const top = order[0];
+      syncVideos();
       if (!top) return;
       options.onChange?.(top.index, items[top.index], top);
     }
@@ -250,8 +263,11 @@ window.SwipeDeck = (() => {
         el.className = 'deck-card';
         el.dataset.index = String(index);
         el.setAttribute('aria-label', item.alt || item.caption || `Кадр ${index + 1}`);
+        const media = item.video
+          ? `<video src="${item.src}" muted playsinline loop preload="metadata" draggable="false"></video>`
+          : `<img src="${item.src}" alt="${item.alt || item.caption || ''}" draggable="false">`;
         el.innerHTML = `
-          <img src="${item.src}" alt="${item.alt || item.caption || ''}" draggable="false">
+          ${media}
           <span class="deck-stamp next">Дальше</span>
           <span class="deck-stamp prev">Назад</span>`;
         root.append(el);
@@ -282,6 +298,7 @@ window.SwipeDeck = (() => {
       setDepthTargets();
       paintAll();
       emitChange();
+      syncVideos();
     }
 
     function onKey(event) {

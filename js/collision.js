@@ -145,16 +145,21 @@ window.PointerCollision = (() => {
       const nodes = document.querySelectorAll([
         '.draw-studio-card',
         '.drawing-card',
-        '.quote',
         '.memory',
         '.insta-side',
         '.admin-bar',
         '.toast',
         '.admin-toggle',
+        '.auth-toggle',
+        '.auth-card',
+        '.album-create',
+        '.album-dialog-head button',
+        '.comment-form',
         '.back',
         '.reactions button',
         '.admin-panel',
         '.lightbox img',
+        '.lightbox video',
       ].join(','));
       nodes.forEach((el) => {
         if (el.closest('[hidden]')) return;

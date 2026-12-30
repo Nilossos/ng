@@ -40,7 +40,10 @@ export function assembleLibrary({ greeting, themes, albums, photos, comments, qu
           id: album.id,
           title: album.title,
           preview: preview ? photoUrl(preview) : '',
+          previewMime: preview ? (preview.mime || '') : '',
           caption: album.caption,
+          ownerId: album.owner_id || '',
+          ownerName: album.owner_name || '',
           tags: parseJson(album.tags, []),
           people: parseJson(album.people, []),
           day: album.day,
@@ -63,6 +66,7 @@ export function assembleLibrary({ greeting, themes, albums, photos, comments, qu
             comments: (commentsByPhoto.get(photo.id) || []).map((comment) => ({
               author: comment.author,
               text: comment.text,
+              userId: comment.user_id || '',
             })),
           })),
         };
@@ -96,6 +100,8 @@ export function flattenLibrary(data) {
         theme_id: theme.id,
         title: card.title || '',
         caption: card.caption || '',
+        owner_id: card.ownerId || '',
+        owner_name: card.ownerName || '',
         preview_photo_id: album[0]?.id || null,
         tags: JSON.stringify(card.tags || []),
         people: JSON.stringify(card.people || []),
@@ -131,6 +137,7 @@ export function flattenLibrary(data) {
         shotComments.forEach((comment, commentIndex) => {
           comments.push({
             photo_id: shot.id,
+            user_id: comment.userId || '',
             author: comment.author || 'Гость',
             text: comment.text || '',
             sort_order: commentIndex,

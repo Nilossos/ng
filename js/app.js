@@ -1,6 +1,7 @@
 (() => {
   const state = {
     data: null,
+    user: null,
     admin: false,
     dirty: false,
     cardId: null,
@@ -8,10 +9,21 @@
     deck: null,
     lenis: null,
     heroLottie: null,
+    chromeBound: false,
+    motionStarted: false,
+    drawStarted: false,
   };
 
   const $ = (id) => document.getElementById(id);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function escapeHtml(value) {
+    return String(value || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
   function toast(text) {
     const el = $('toast');
@@ -42,6 +54,214 @@
     const res = await fetch('/api/library', { cache: 'no-store' });
     if (!res.ok) throw new Error('load failed');
     return res.json();
+  }
+
+  async function loadUser() {
+    const res = await fetch('/api/me', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.user || null;
+  }
+
+  function paintAuth() {
+    $('auth-btn').textContent = state.user ? `${state.user.name} · Выйти` : 'Выйти';
+    $('album-create-btn').hidden = !state.user;
+    $('admin-btn').hidden = !(state.user && state.user.admin);
+    if (!state.user) closeAlbumDialog();
+    if (!(state.user && state.user.admin) && state.admin) {
+      state.admin = false;
+      document.body.classList.remove('admin');
+      $('admin-btn').setAttribute('aria-pressed', 'false');
+      $('admin-bar').hidden = true;
+    }
+    paintCommentBox();
+    paintAlbumUpload();
+    if (state.user && state.user.admin) loadAccounts();
+  }
+
+  async function loadAccounts() {
+    const res = await fetch('/api/users', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    $('account-list').innerHTML = (data.users || []).map((user) => (
+      `<li>${escapeHtml(user.name)} · ${escapeHtml(user.login)}${user.admin ? ' · админ' : ''}</li>`
+    )).join('');
+  }
+
+  function paintCommentBox() {
+    const logged = !!state.user;
+    $('comment-form').hidden = !logged;
+    $('comment-hint').hidden = logged;
+  }
+
+  function paintAlbumUpload() {
+    const found = cardById(state.cardId);
+    const mine = !!(state.user && found && found.card.ownerId === state.user.id);
+    $('album-upload').hidden = !mine;
+  }
+
+  function resetStage() {
+    const stage = $('stage');
+    stage.hidden = true;
+    if (!window.gsap) return;
+    gsap.set('.stage-line', { scaleY: 0, opacity: 1 });
+    gsap.set('.stage-panel-left', { xPercent: 0 });
+    gsap.set('.stage-panel-right', { xPercent: 0 });
+  }
+
+  function showStage() {
+    const stage = $('stage');
+    stage.hidden = false;
+    if (!window.gsap) return;
+    gsap.set('.stage-line', { scaleY: 0, opacity: 1 });
+    gsap.set('.stage-panel-left', { xPercent: 0 });
+    gsap.set('.stage-panel-right', { xPercent: 0 });
+  }
+
+  async function waitForPage() {
+    const media = [...document.querySelectorAll('#hero-collage img, #hero-collage video')];
+    await Promise.all(media.map((el) => {
+      if (el.tagName === 'IMG' && el.complete) return Promise.resolve();
+      if (el.tagName === 'VIDEO' && el.readyState >= 2) return Promise.resolve();
+      return new Promise((resolve) => {
+        const done = () => resolve();
+        el.addEventListener('load', done, { once: true });
+        el.addEventListener('loadeddata', done, { once: true });
+        el.addEventListener('error', done, { once: true });
+        setTimeout(done, 2500);
+      });
+    }));
+  }
+
+  async function playStageReveal() {
+    showStage();
+    if (reduce || !window.gsap) {
+      resetStage();
+      return;
+    }
+    await gsap.timeline()
+      .fromTo('.stage-line', { scaleY: 0 }, { scaleY: 1, duration: 0.7, ease: 'power2.inOut' })
+      .to('.stage-line', { opacity: 0, duration: 0.12 })
+      .to('.stage-panel-left', { xPercent: -100, duration: 0.9, ease: 'power3.inOut' }, '<')
+      .to('.stage-panel-right', { xPercent: 100, duration: 0.9, ease: 'power3.inOut' }, '<');
+    resetStage();
+  }
+
+  function openAuth() {
+    document.body.classList.add('locked');
+    document.body.classList.remove('revealing');
+    $('loader').hidden = true;
+    $('top').hidden = true;
+    document.querySelector('.top-actions').hidden = true;
+    $('memory').hidden = true;
+    $('lightbox').hidden = true;
+    resetStage();
+    closeAlbumDialog();
+    $('auth-error').hidden = true;
+    $('auth-dialog').hidden = false;
+    if (!reduce && window.gsap) {
+      gsap.fromTo('#auth-dialog', { opacity: 0 }, { opacity: 1, duration: 0.25 });
+      gsap.fromTo('.auth-card', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.3, ease: 'power2.out' });
+    }
+    $('auth-login').focus();
+  }
+
+  function closeAuth() {
+    $('auth-dialog').hidden = true;
+  }
+
+  function openAlbumDialog() {
+    const dialog = $('album-dialog');
+    dialog.hidden = false;
+    if (!reduce && window.gsap) {
+      gsap.fromTo(dialog, { opacity: 0 }, { opacity: 1, duration: 0.22 });
+      gsap.fromTo('.album-create', { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.32, ease: 'power2.out' });
+    }
+    $('album-title').focus();
+  }
+
+  function closeAlbumDialog() {
+    const dialog = $('album-dialog');
+    if (!dialog || dialog.hidden) return;
+    dialog.hidden = true;
+    $('album-create').reset();
+  }
+
+  async function enterApp() {
+    closeAuth();
+    $('loader').hidden = true;
+    document.body.classList.remove('locked');
+    document.body.classList.add('revealing');
+    showStage();
+    $('top').hidden = false;
+    document.querySelector('.top-actions').hidden = false;
+    state.data = await loadLibrary();
+    renderHero();
+    refreshLists();
+    if (!state.chromeBound) {
+      bindChrome();
+      state.chromeBound = true;
+    }
+    paintAuth();
+    if (!state.motionStarted) {
+      startMotion();
+      state.motionStarted = true;
+    }
+    if (!state.drawStarted && window.CellDraw) {
+      CellDraw.start();
+      state.drawStarted = true;
+    }
+    if (window.AOS) AOS.refresh();
+    await waitForPage();
+    await playStageReveal();
+    document.body.classList.remove('locked');
+    document.body.classList.remove('revealing');
+  }
+
+  function fileMime(file) {
+    if (file.type) return file.type;
+    const ext = String(file.name || '').split('.').pop().toLowerCase();
+    return {
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      png: 'image/png',
+      webp: 'image/webp',
+      gif: 'image/gif',
+      mp4: 'video/mp4',
+      webm: 'video/webm',
+    }[ext] || '';
+  }
+
+  function isVideo(shot) {
+    return String((shot && (shot.mime || shot.previewMime)) || '').startsWith('video/');
+  }
+
+  function mediaMarkup(src, mime, alt) {
+    if (String(mime || '').startsWith('video/')) {
+      return `<video src="${src}" muted playsinline preload="metadata"></video>`;
+    }
+    return `<img src="${src}" alt="${escapeHtml(alt || '')}">`;
+  }
+
+  async function uploadAlbumPhotos(albumId, files) {
+    for (const file of files) {
+      const mime = fileMime(file);
+      const res = await fetch(`/api/albums/${encodeURIComponent(albumId)}/photos`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': mime,
+          'X-Caption': encodeURIComponent(file.name.replace(/\.[^.]+$/, '')),
+        },
+        body: file,
+      });
+      if (!res.ok) throw new Error('upload failed');
+    }
+  }
+
+  async function reloadLibrary(openId) {
+    state.data = await loadLibrary();
+    refreshLists();
+    if (openId && cardById(openId)) openMemory(openId);
   }
 
   function allCards() {
@@ -87,8 +307,8 @@
   function renderHero() {
     const g = state.data.greeting;
     $('lede').textContent = g.subtitle;
-    const shots = allCards().slice(0, 3).map(({ card }) => card.preview);
-    $('hero-collage').innerHTML = shots.map((src) => `<img src="${src}" alt="">`).join('');
+    const shots = allCards().filter(({ card }) => card.preview).slice(0, 3);
+    $('hero-collage').innerHTML = shots.map(({ card }) => mediaMarkup(card.preview, card.previewMime, '')).join('');
     if (state.heroLottie) state.heroLottie.destroy();
     state.heroLottie = playLottie($('hero-lottie'), 'lottie/hero.json');
     if (state.heroLottie) {
@@ -102,8 +322,8 @@
     }
     if (!reduce && window.gsap) {
       gsap.from('.hero-copy > *', { y: 22, opacity: 0, duration: 0.85, stagger: 0.08, ease: 'power2.out' });
-      gsap.from('.hero-collage img', { y: 28, opacity: 0, duration: 0.95, stagger: 0.12, ease: 'power2.out' });
-      document.querySelectorAll('.hero-collage img').forEach((img, index) => {
+      gsap.from('.hero-collage img, .hero-collage video', { y: 28, opacity: 0, duration: 0.95, stagger: 0.12, ease: 'power2.out' });
+      document.querySelectorAll('.hero-collage img, .hero-collage video').forEach((img, index) => {
         const rotate = [-6, 5, -1][index] || 0;
         gsap.set(img, { rotate });
         gsap.to(img, {
@@ -123,35 +343,78 @@
     }
   }
 
-  function renderQuotes() {
-    $('quotes').innerHTML = (state.data.quotes || []).map((item, index) => (
-      `<blockquote class="quote" data-aos="${index % 2 ? 'fade-left' : 'fade-right'}"><p>${item.text}</p><span>${item.note}</span></blockquote>`
-    )).join('');
+  function isMine(card) {
+    return !!(state.user && card.ownerId === state.user.id);
   }
 
-  function renderAlbums() {
-    const items = visibleCards();
-    if (window.ParallaxTicket) ParallaxTicket.destroyAll();
-    $('album-grid').innerHTML = items.map(({ theme, card }) => `
+  function ticketPreview(card) {
+    if (!card.preview) {
+      return `<div class="layer l-bg l-empty" data-depth=".25">
+        <div class="empty-album" aria-hidden="true">
+          <span class="empty-album-snow s1"></span>
+          <span class="empty-album-snow s2"></span>
+          <span class="empty-album-snow s3"></span>
+          <span class="empty-album-frame"></span>
+          <span class="empty-album-hill"></span>
+        </div>
+      </div>`;
+    }
+    if (isVideo({ mime: card.previewMime })) {
+      return `<video class="layer l-bg" data-depth=".25" src="${card.preview}" muted playsinline preload="metadata"></video>`;
+    }
+    return `<div class="layer l-bg" data-depth=".25" style="background-image:url('${card.preview}')"></div>`;
+  }
+
+  function ticketMarkup({ theme, card }) {
+    return `
       <div class="ticket-stage" data-card="${card.id}" data-aos="zoom-in">
-        <button class="ticket" type="button" aria-label="${card.title}. Открыть альбом">
+        <button class="ticket" type="button" aria-label="${escapeHtml(card.title)}. Открыть альбом">
           <div class="side front">
-            <div class="layer l-bg" data-depth=".25" style="background-image:url('${card.preview}')"></div>
+            ${ticketPreview(card)}
             <div class="shade"></div>
             <div class="layer l-text" data-depth=".9">
-              <div class="ticket-title">${card.title}</div>
+              <div class="ticket-title">${escapeHtml(card.title)}</div>
               <div class="ticket-meta">
-                <span>${theme.title} · ${theme.kicker}</span>
+                <span>${escapeHtml(card.ownerName || theme.title)} · ${escapeHtml(theme.kicker)}</span>
                 <b>${String(card.album.length).padStart(2, '0')}</b>
               </div>
             </div>
             <div class="glare"></div>
           </div>
         </button>
-      </div>`).join('');
-    $('album-grid').querySelectorAll('.ticket-stage').forEach((stage) => {
+      </div>`;
+  }
+
+  function mountTickets(root) {
+    root.querySelectorAll('.ticket-stage').forEach((stage) => {
       ParallaxTicket.mount(stage, { onOpen: (id) => openMemory(id) });
     });
+  }
+
+  function animateEmptyAlbums() {
+    if (window.gsap) gsap.killTweensOf('.empty-album-snow');
+    if (reduce || !window.gsap) return;
+    gsap.to('.empty-album-snow', {
+      y: 10,
+      duration: 2.4,
+      yoyo: true,
+      repeat: -1,
+      stagger: 0.18,
+      ease: 'sine.inOut',
+    });
+  }
+
+  function renderAlbums() {
+    const items = visibleCards();
+    const shared = items.filter(({ card }) => !isMine(card));
+    const mine = items.filter(({ card }) => isMine(card));
+    if (window.ParallaxTicket) ParallaxTicket.destroyAll();
+    $('album-grid').innerHTML = shared.map(ticketMarkup).join('');
+    $('my-album-grid').innerHTML = mine.map(ticketMarkup).join('');
+    $('my-albums-empty').hidden = mine.length > 0;
+    mountTickets($('album-grid'));
+    mountTickets($('my-album-grid'));
+    animateEmptyAlbums();
     if (window.AOS) AOS.refresh();
   }
 
@@ -167,14 +430,14 @@
   function renderComments(card, shot) {
     const items = commentsFor(card, shot);
     $('memory-comments').innerHTML = items.length
-      ? items.map((item) => `<li><strong>${item.author}</strong><span>${item.text}</span></li>`).join('')
+      ? items.map((item) => `<li><strong>${escapeHtml(item.author)}</strong><span>${escapeHtml(item.text)}</span></li>`).join('')
       : '<li><span>Пока без комментариев</span></li>';
   }
 
   function renderGrid(card) {
     $('shot-grid').innerHTML = card.album.map((shot, index) => `
       <button type="button" data-shot="${index}" aria-current="${index === state.shotIndex ? 'true' : 'false'}">
-        <img src="${shot.src}" alt="${shot.caption || shot.description || ''}">
+        ${mediaMarkup(shot.src, shot.mime, shot.caption || shot.description || '')}
       </button>`).join('');
   }
 
@@ -184,10 +447,21 @@
     const { card } = found;
     state.shotIndex = Math.max(0, Math.min(index, card.album.length - 1));
     const shot = card.album[state.shotIndex];
+    if (!shot) {
+      $('shot-caption').textContent = 'В альбоме пока нет снимков';
+      $('shot-count').textContent = '0 / 0';
+      renderComments(card, null);
+      renderReactions(null);
+      paintCommentBox();
+      paintAlbumUpload();
+      return;
+    }
     $('shot-caption').textContent = shot.caption || shot.description || card.caption;
     $('shot-count').textContent = `${state.shotIndex + 1} / ${card.album.length}`;
     renderComments(card, shot);
     renderReactions(shot);
+    paintCommentBox();
+    paintAlbumUpload();
     $('shot-grid').querySelectorAll('button').forEach((button) => {
       button.setAttribute('aria-current', Number(button.dataset.shot) === state.shotIndex ? 'true' : 'false');
     });
@@ -204,6 +478,8 @@
     return card.album.map((shot) => ({
       id: shot.id,
       src: shot.src,
+      mime: shot.mime || '',
+      video: isVideo(shot),
       alt: shot.caption || shot.description || card.title,
       caption: shot.caption || shot.description || '',
     }));
@@ -220,7 +496,12 @@
     $('memory-title').textContent = card.title;
     $('memory-caption').textContent = card.caption;
     $('memory-story').innerHTML = (card.story || [card.caption]).map((text) => `<p>${text}</p>`).join('');
-    if (!state.deck) {
+    $('deck-empty').hidden = !!card.album.length;
+    $('swipe-deck').hidden = !card.album.length;
+    if (!card.album.length) {
+      if (state.deck) state.deck.setItems([], 0);
+      animateEmptyAlbums();
+    } else if (!state.deck) {
       state.deck = SwipeDeck.mount($('swipe-deck'), {
         items: deckItems(card),
         startIndex: 0,
@@ -288,9 +569,10 @@
       onLike() {
         setLiked(currentShot(), true);
       },
-      onOpen(img) {
+      onOpen(media) {
         if ($('memory').hidden) return;
-        openLightbox(img.getAttribute('src'), img.getAttribute('alt'));
+        const shot = currentShot();
+        openLightbox(media.getAttribute('src'), media.getAttribute('alt') || (shot && (shot.caption || shot.description)) || '', shot && shot.mime);
       },
       isDragging: () => !!state.deck && state.deck.isDragging(),
     });
@@ -356,19 +638,35 @@
     });
   }
 
-  function openLightbox(src, caption) {
+  function openLightbox(src, caption, mime) {
     const box = $('lightbox');
-    $('lightbox-image').src = src;
-    $('lightbox-image').alt = caption || '';
+    const image = $('lightbox-image');
+    const video = $('lightbox-video');
+    const videoShot = String(mime || '').startsWith('video/');
+    image.hidden = videoShot;
+    video.hidden = !videoShot;
+    if (videoShot) {
+      image.removeAttribute('src');
+      video.src = src;
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+      video.removeAttribute('src');
+      image.src = src;
+      image.alt = caption || '';
+    }
     $('lightbox-caption').textContent = caption || '';
     box.hidden = false;
     if (!reduce && window.gsap) {
       gsap.fromTo(box, { opacity: 0 }, { opacity: 1, duration: 0.35 });
-      gsap.fromTo('#lightbox-image', { scale: 0.94, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: 'power2.out' });
+      gsap.fromTo(videoShot ? '#lightbox-video' : '#lightbox-image', { scale: 0.94, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: 'power2.out' });
     }
   }
 
   function closeLightbox() {
+    const video = $('lightbox-video');
+    video.pause();
+    video.removeAttribute('src');
     $('lightbox').hidden = true;
   }
 
@@ -391,6 +689,7 @@
       scrollToEl($('albums-title'));
     });
     $('admin-btn').addEventListener('click', () => {
+      if (!(state.user && state.user.admin)) return openAuth();
       state.admin = !state.admin;
       document.body.classList.toggle('admin', state.admin);
       $('admin-btn').setAttribute('aria-pressed', state.admin ? 'true' : 'false');
@@ -439,18 +738,126 @@
     }
   }
 
+  function bindAuth() {
+    $('auth-btn').addEventListener('click', async () => {
+      await fetch('/api/logout', { method: 'POST' });
+      state.user = null;
+      state.data = null;
+      state.cardId = null;
+      openAuth();
+      toast('Вы вышли');
+    });
+    $('auth-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const payload = {
+        login: $('auth-login').value,
+        password: $('auth-password').value,
+      };
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        $('auth-error').hidden = false;
+        $('auth-error').textContent = await res.text() || 'Не удалось войти';
+        return;
+      }
+      const data = await res.json();
+      state.user = data.user;
+      $('auth-password').value = '';
+      await enterApp();
+      toast('Вы вошли');
+    });
+    $('account-create').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!(state.user && state.user.admin)) return openAuth();
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: $('account-name').value,
+          login: $('account-login').value,
+          password: $('account-password').value,
+        }),
+      });
+      if (!res.ok) return toast(await res.text() || 'Не удалось создать аккаунт');
+      $('account-create').reset();
+      await loadAccounts();
+      toast('Аккаунт создан');
+    });
+    $('comment-hint').addEventListener('click', () => openAuth());
+    $('comment-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const shot = currentShot();
+      const text = $('comment-text').value.trim();
+      if (!state.user) return openAuth('login');
+      if (!shot || !text) return;
+      const res = await fetch('/api/comments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ photoId: shot.id, text }),
+      });
+      if (!res.ok) return toast('Не удалось сохранить комментарий');
+      const data = await res.json();
+      shot.comments = [...(shot.comments || []), data.comment];
+      $('comment-text').value = '';
+      renderComments(cardById(state.cardId).card, shot);
+      toast('Комментарий сохранён');
+    });
+    $('album-create-btn').addEventListener('click', () => {
+      if (!state.user) return openAuth('login');
+      openAlbumDialog();
+    });
+    $('album-dialog-close').addEventListener('click', closeAlbumDialog);
+    $('album-dialog').addEventListener('click', (event) => {
+      if (event.target === $('album-dialog')) closeAlbumDialog();
+    });
+    addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !$('album-dialog').hidden) closeAlbumDialog();
+    });
+    $('album-create').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!state.user) return openAuth('login');
+      const title = $('album-title').value.trim();
+      const caption = $('album-caption').value.trim();
+      const res = await fetch('/api/albums', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, caption }),
+      });
+      if (!res.ok) return toast(await res.text() || 'Не удалось создать альбом');
+      const data = await res.json();
+      $('album-create').reset();
+      closeAlbumDialog();
+      await reloadLibrary(data.id);
+      toast('Альбом создан');
+    });
+    $('album-upload').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const found = cardById(state.cardId);
+      const files = [...$('album-upload-files').files];
+      if (!found || !files.length) return;
+      try {
+        await uploadAlbumPhotos(found.card.id, files);
+        $('album-upload').reset();
+        await reloadLibrary(found.card.id);
+        toast('Файлы добавлены');
+      } catch {
+        toast('Не удалось загрузить файлы');
+      }
+    });
+  }
+
   async function boot() {
     paintBokeh();
     if (window.GlowCursor) GlowCursor.start();
     if (window.PointerCollision) PointerCollision.start();
-    if (window.CellDraw) CellDraw.start();
+    bindAuth();
     try {
-      state.data = await loadLibrary();
-      renderHero();
-      renderQuotes();
-      refreshLists();
-      bindChrome();
-      startMotion();
+      state.user = await loadUser();
+      if (state.user) await enterApp();
+      else openAuth();
       $('loader').hidden = true;
     } catch (err) {
       $('loader').innerHTML = '<p>Не удалось открыть библиотеку. Запустите node server.mjs</p>';

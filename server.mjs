@@ -2,6 +2,21 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  clearSessionCookie,
+  hashPassword,
+  hashToken,
+  newToken,
+  publicUser,
+  readCookie,
+  sessionCookie,
+  sessionExpiry,
+  normalizeLogin,
+  validLogin,
+  validName,
+  validPassword,
+  verifyPassword,
+} from './auth.mjs';
 import { downloadDriveFile, driveStatus, syncDrive } from './drive.mjs';
 import { openStore } from './store.mjs';
 
@@ -21,6 +36,8 @@ const types = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/plain; charset=utf-8',
@@ -31,6 +48,75 @@ function send(res, status, body, headers = {}) {
   res.end(body);
 }
 
+function sendJson(res, status, data, headers = {}) {
+  send(res, status, JSON.stringify(data), {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...headers,
+  });
+}
+
+async function currentUser(req) {
+  const token = readCookie(req);
+  if (!token) return null;
+  return library.findSession(hashToken(token));
+}
+
+async function startSession(res, user) {
+  const token = newToken();
+  await library.createSession({
+    id: `sess-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    userId: user.id,
+    tokenHash: hashToken(token),
+    expiresAt: sessionExpiry(),
+  });
+  return { user: publicUser(user), cookie: sessionCookie(token) };
+}
+
+const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const VIDEO_MIMES = new Set(['video/mp4', 'video/webm']);
+const IMAGE_LIMIT = 8_000_000;
+const VIDEO_LIMIT = 40_000_000;
+
+function photoBuffer(photo) {
+  if (!photo?.image_data) return null;
+  return Buffer.isBuffer(photo.image_data) ? photo.image_data : Buffer.from(photo.image_data);
+}
+
+function mediaLimit(mime) {
+  if (IMAGE_MIMES.has(mime)) return IMAGE_LIMIT;
+  if (VIDEO_MIMES.has(mime)) return VIDEO_LIMIT;
+  return 0;
+}
+
+function sendMedia(req, res, buf, type) {
+  const size = buf.length;
+  const range = String(req.headers.range || '');
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+  const headers = {
+    'Content-Type': type,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-store',
+  };
+  if (!match) {
+    send(res, 200, buf, { ...headers, 'Content-Length': size });
+    return;
+  }
+  const start = match[1] ? Number(match[1]) : 0;
+  const end = match[2] ? Number(match[2]) : size - 1;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
+    send(res, 416, 'Некорректный диапазон', { 'Content-Range': `bytes */${size}` });
+    return;
+  }
+  const chunk = buf.subarray(start, Math.min(end, size - 1) + 1);
+  res.writeHead(206, {
+    ...headers,
+    'Content-Range': `bytes ${start}-${start + chunk.length - 1}/${size}`,
+    'Content-Length': chunk.length,
+  });
+  res.end(chunk);
+}
+
 function safeJoin(urlPath) {
   const decoded = decodeURIComponent(urlPath.split('?')[0]);
   const clean = path.normalize(decoded).replace(/^([/\\])+/, '');
@@ -39,22 +125,26 @@ function safeJoin(urlPath) {
   return full;
 }
 
-function readBody(req) {
+function readRawBody(req, limit) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on('data', (chunk) => {
       size += chunk.length;
-      if (size > 20_000_000) {
+      if (size > limit) {
         reject(new Error('too large'));
         req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
+}
+
+function readBody(req) {
+  return readRawBody(req, 20_000_000).then((buf) => buf.toString('utf8'));
 }
 
 function validLibrary(data) {
@@ -145,8 +235,173 @@ async function readGallery() {
   }
 }
 
+function publicApi(url) {
+  return url.startsWith('/api/login') || url.startsWith('/api/logout') || url.startsWith('/api/me');
+}
+
+function publicAsset(urlPath) {
+  const clean = decodeURIComponent(String(urlPath || '/').split('?')[0]);
+  if (clean === '/' || clean === '/index.html') return true;
+  return ['/css/', '/js/', '/vendor/', '/lottie/'].some((prefix) => clean.startsWith(prefix));
+}
+
+function privateAsset(urlPath) {
+  return decodeURIComponent(String(urlPath || '').split('?')[0]).startsWith('/media/');
+}
+
 const server = http.createServer(async (req, res) => {
   const url = req.url || '/';
+  const user = await currentUser(req);
+
+  if (url.startsWith('/api/') && !publicApi(url) && !user) {
+    return send(res, 401, 'Нужно войти');
+  }
+
+  if (url.startsWith('/api/me')) {
+    if (req.method !== 'GET') return send(res, 405, 'Метод не поддерживается');
+    if (!user) return send(res, 401, 'Нужно войти');
+    sendJson(res, 200, { user: publicUser(user) });
+    return;
+  }
+
+  if (url.startsWith('/api/login')) {
+    if (req.method !== 'POST') return send(res, 405, 'Метод не поддерживается');
+    try {
+      const data = JSON.parse(await readBody(req));
+      const login = normalizeLogin(data.login);
+      const password = String(data.password || '');
+      const user = await library.findUserByLogin(login);
+      if (!user || !verifyPassword(password, user.password_hash)) {
+        return send(res, 401, 'Неверный логин или пароль');
+      }
+      const session = await startSession(res, user);
+      return sendJson(res, 200, { user: session.user }, { 'Set-Cookie': session.cookie });
+    } catch {
+      return send(res, 400, 'Не удалось войти');
+    }
+  }
+
+  if (url.startsWith('/api/users')) {
+    const user = await currentUser(req);
+    if (!user || !user.is_admin) return send(res, 403, 'Аккаунты создаёт только админ');
+    if (req.method === 'GET') {
+      const users = await library.listUsers();
+      return sendJson(res, 200, {
+        users: users.map((item) => ({ id: item.id, login: item.login, name: item.name || item.login, admin: !!item.is_admin })),
+      });
+    }
+    if (req.method !== 'POST') return send(res, 405, 'Метод не поддерживается');
+    try {
+      const data = JSON.parse(await readBody(req));
+      const login = normalizeLogin(data.login);
+      const name = String(data.name || '').trim();
+      const password = String(data.password || '');
+      if (!validName(name) || !validLogin(login) || !validPassword(password)) {
+        return send(res, 400, 'Проверьте имя, логин и пароль');
+      }
+      if (await library.findUserByLogin(login)) return send(res, 409, 'Такой логин уже есть');
+      const created = await library.createUser({
+        id: `user-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        login,
+        name,
+        passwordHash: hashPassword(password),
+        admin: false,
+      });
+      return sendJson(res, 200, { user: publicUser(created) });
+    } catch {
+      return send(res, 400, 'Не удалось создать аккаунт');
+    }
+  }
+
+  if (url.startsWith('/api/logout')) {
+    if (req.method !== 'POST') return send(res, 405, 'Метод не поддерживается');
+    const token = readCookie(req);
+    if (token) await library.deleteSession(hashToken(token));
+    sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearSessionCookie() });
+    return;
+  }
+
+  if (url.startsWith('/api/comments')) {
+    if (req.method !== 'POST') return send(res, 405, 'Метод не поддерживается');
+    const user = await currentUser(req);
+    if (!user) return send(res, 401, 'Нужно войти');
+    try {
+      const data = JSON.parse(await readBody(req));
+      const photoId = String(data.photoId || '');
+      const text = String(data.text || '').trim();
+      if (!photoId || !text || text.length > 500) return send(res, 400, 'Напишите комментарий');
+      const photo = await library.photoById(photoId);
+      if (!photo) return send(res, 404, 'Снимок не найден');
+      await library.addComment({ photoId, userId: user.id, author: user.name, text });
+      sendJson(res, 200, { ok: true, comment: { author: user.name, text, userId: user.id } });
+    } catch {
+      send(res, 400, 'Не удалось сохранить комментарий');
+    }
+    return;
+  }
+
+  if (url.startsWith('/api/albums')) {
+    const user = await currentUser(req);
+    if (!user) return send(res, 401, 'Нужно войти');
+    try {
+      if (req.method === 'POST' && (url === '/api/albums' || url.startsWith('/api/albums?'))) {
+        const data = JSON.parse(await readBody(req));
+        const title = String(data.title || '').trim();
+        const caption = String(data.caption || '').trim();
+        if (title.length < 2 || title.length > 80) return send(res, 400, 'Укажите название альбома');
+        const id = `album-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        await library.createAlbum({
+          id,
+          title,
+          caption: caption || title,
+          ownerId: user.id,
+          ownerName: user.name,
+        });
+        sendJson(res, 200, { ok: true, id });
+        return;
+      }
+      const photoMatch = url.match(/^\/api\/albums\/([^/?]+)\/photos/);
+      if (req.method === 'POST' && photoMatch) {
+        const albumId = decodeURIComponent(photoMatch[1]);
+        const album = await library.albumById(albumId);
+        if (!album) return send(res, 404, 'Альбом не найден');
+        if (album.owner_id !== user.id) return send(res, 403, 'Это чужой альбом');
+        const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+        let mime = contentType;
+        let imageData;
+        let caption = '';
+        if (IMAGE_MIMES.has(contentType) || VIDEO_MIMES.has(contentType)) {
+          const limit = mediaLimit(contentType);
+          imageData = await readRawBody(req, limit);
+          caption = decodeURIComponent(String(req.headers['x-caption'] || '')).trim();
+        } else {
+          const data = JSON.parse(await readBody(req));
+          mime = String(data.mime || '');
+          imageData = Buffer.from(String(data.data || ''), 'base64');
+          caption = String(data.caption || '').trim();
+        }
+        const limit = mediaLimit(mime);
+        if (!limit) return send(res, 400, 'Нужны фото JPEG, PNG, WEBP, GIF или видео MP4, WEBM');
+        if (!imageData.length || imageData.length > limit) {
+          return send(res, 400, VIDEO_MIMES.has(mime) ? 'Видео слишком большое' : 'Снимок слишком большой');
+        }
+        const photoId = `photo-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        await library.addAlbumPhoto({
+          id: photoId,
+          albumId,
+          mime,
+          caption: caption || album.title,
+          imageData,
+        });
+        sendJson(res, 200, { ok: true, id: photoId });
+        return;
+      }
+      send(res, 405, 'Метод не поддерживается');
+    } catch {
+      send(res, 400, 'Не удалось сохранить альбом');
+    }
+    return;
+  }
 
   if (url.startsWith('/api/library')) {
     if (req.method === 'GET') {
@@ -162,6 +417,9 @@ const server = http.createServer(async (req, res) => {
         const raw = await readBody(req);
         const data = JSON.parse(raw);
         if (!validLibrary(data)) return send(res, 400, 'Неверная структура JSON');
+        const current = await library.readLibrary();
+        const mine = current.themes.find((theme) => theme.id === 'mine');
+        if (mine && !data.themes.some((theme) => theme.id === 'mine')) data.themes.push(mine);
         await library.writeLibrary(data);
         send(res, 200, JSON.stringify({ ok: true }), { 'Content-Type': 'application/json; charset=utf-8' });
       } catch {
@@ -182,17 +440,21 @@ const server = http.createServer(async (req, res) => {
       const id = decodeURIComponent(url.slice('/api/photo/'.length).split('?')[0]);
       const photo = await library.photoById(id);
       if (!photo) return send(res, 404, 'Снимок не найден');
+      const stored = photoBuffer(photo);
+      if (stored) {
+        sendMedia(req, res, stored, photo.mime || 'application/octet-stream');
+        return;
+      }
       if (photo.drive_file_id) {
         const file = await downloadDriveFile(root, photo.drive_file_id);
-        const type = photo.mime || file.mime || 'application/octet-stream';
-        send(res, 200, file.buf, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+        sendMedia(req, res, file.buf, photo.mime || file.mime || 'application/octet-stream');
         return;
       }
       const local = photo.local_src ? safeJoin(`/${photo.local_src}`) : null;
       if (!local || !fs.existsSync(local)) return send(res, 404, 'Файл снимка не найден');
       const buf = fs.readFileSync(local);
       const type = types[path.extname(local).toLowerCase()] || 'application/octet-stream';
-      send(res, 200, buf, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+      sendMedia(req, res, buf, type);
     } catch {
       send(res, 502, 'Не удалось получить снимок');
     }
@@ -262,6 +524,10 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (!publicAsset(url) && !(user && privateAsset(url))) {
+    return send(res, user ? 404 : 401, user ? 'Не найдено' : 'Нужно войти');
+  }
+
   let filePath = safeJoin(url === '/' ? '/index.html' : url);
   if (!filePath) return send(res, 400, 'Некорректный путь');
   if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
@@ -274,8 +540,31 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
+async function ensureAdmin() {
+  if (await library.findAdmin()) return;
+  const login = normalizeLogin(process.env.ADMIN_LOGIN || 'admin');
+  const password = String(process.env.ADMIN_PASSWORD || 'admin1234');
+  if (!validLogin(login) || !validPassword(password)) {
+    console.error('Админ: задайте ADMIN_LOGIN и ADMIN_PASSWORD');
+    return;
+  }
+  await library.createUser({
+    id: 'user-admin',
+    login,
+    name: String(process.env.ADMIN_NAME || 'Админ').trim() || 'Админ',
+    passwordHash: hashPassword(password),
+    admin: true,
+  });
+  console.log(`Админ: ${login}`);
+}
+
 server.listen(port, host, async () => {
   console.log(`Библиотека воспоминаний: http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`);
+  try {
+    await ensureAdmin();
+  } catch (err) {
+    console.error('Админ:', err.message);
+  }
   if (driveStatus(root).ready) {
     try {
       const result = await syncDrive(root, library);

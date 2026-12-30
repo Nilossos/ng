@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Библиотека воспоминаний</title>
-  <link rel="icon" href="media/yanvar-elka-1.svg">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%23c4846a'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="vendor/aos.css">
   <link rel="stylesheet" href="css/styles.css">
 </head>
-<body data-month="yanvar">
+<body data-month="yanvar" class="locked">
   <div class="cozy-bg" aria-hidden="true">
     <div class="bg-overlay"></div>
     <div class="blob blob-1"></div>
@@ -36,9 +36,18 @@
     <p>Собираем воспоминания</p>
   </div>
 
-  <button type="button" class="admin-toggle" id="admin-btn" aria-pressed="false">Админ</button>
+  <div class="stage" id="stage" hidden>
+    <div class="stage-panel stage-panel-left"></div>
+    <div class="stage-panel stage-panel-right"></div>
+    <div class="stage-line"></div>
+  </div>
 
-  <main id="top">
+  <div class="top-actions" hidden>
+    <button type="button" class="auth-toggle" id="auth-btn">Выйти</button>
+    <button type="button" class="admin-toggle" id="admin-btn" aria-pressed="false" hidden>Админ</button>
+  </div>
+
+  <main id="top" hidden>
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <div class="hero-lottie" id="hero-lottie" aria-hidden="true"></div>
@@ -85,11 +94,20 @@
       <div class="drawings-dots" id="drawings-dots" role="tablist" aria-label="Рисунки"></div>
     </section>
 
-    <section class="quotes" id="quotes" aria-label="Заметки"></section>
-
     <section class="albums" aria-labelledby="albums-title">
-      <h2 id="albums-title">Альбомы</h2>
+      <div class="albums-head">
+        <h2 id="albums-title">Альбомы</h2>
+      </div>
       <div class="album-grid" id="album-grid"></div>
+    </section>
+
+    <section class="albums mine-albums" id="my-albums" aria-labelledby="my-albums-title">
+      <div class="albums-head">
+        <h2 id="my-albums-title">Мои альбомы</h2>
+        <button type="button" id="album-create-btn" hidden>Создать альбом</button>
+      </div>
+      <div class="album-grid" id="my-album-grid"></div>
+      <p class="mine-albums-empty" id="my-albums-empty" hidden>Пока нет своих альбомов. Создайте пустой и добавьте снимки позже.</p>
     </section>
 
     <section class="memory" id="memory" hidden>
@@ -107,6 +125,16 @@
         <div class="insta-main">
           <div class="memory-deck-wrap">
             <div class="swipe-deck" id="swipe-deck" tabindex="0" role="group" aria-label="Снимок. Смахните карточку, чтобы открыть следующий кадр. Двойное нажатие или Enter — нравится"></div>
+            <div class="deck-empty" id="deck-empty" hidden>
+              <div class="empty-album" aria-hidden="true">
+                <span class="empty-album-snow s1"></span>
+                <span class="empty-album-snow s2"></span>
+                <span class="empty-album-snow s3"></span>
+                <span class="empty-album-frame"></span>
+                <span class="empty-album-hill"></span>
+              </div>
+              <p>В альбоме пока нет снимков</p>
+            </div>
             <div class="like-layer" id="like-layer" aria-hidden="true"></div>
           </div>
           <p class="shot-caption" id="shot-caption"></p>
@@ -115,12 +143,24 @@
         <aside class="insta-side comments" data-lenis-prevent aria-labelledby="comments-title">
           <h3 id="comments-title">Комментарии</h3>
           <ul id="memory-comments"></ul>
+          <form class="comment-form" id="comment-form">
+            <label class="sr-only" for="comment-text">Новый комментарий</label>
+            <textarea id="comment-text" rows="3" maxlength="500" placeholder="Напишите, что помните об этом кадре"></textarea>
+            <button type="submit">Отправить</button>
+          </form>
+          <p class="comment-hint" id="comment-hint">Войдите, чтобы оставить комментарий.</p>
         </aside>
       </div>
       <div class="reactions" id="memory-reactions"></div>
       <section class="shot-browser" aria-labelledby="grid-title">
-        <h3 id="grid-title">Все снимки</h3>
+        <h3 id="grid-title">Все кадры</h3>
         <div class="shot-grid" id="shot-grid"></div>
+        <form class="album-upload" id="album-upload" hidden>
+          <label>Добавить фото и видео в свой альбом
+            <input id="album-upload-files" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" multiple>
+          </label>
+          <button type="submit">Загрузить</button>
+        </form>
       </section>
       <div class="admin-panel" id="admin-panel" hidden>
         <label>Подпись
@@ -141,12 +181,58 @@
   <aside class="admin-bar" id="admin-bar" hidden>
     <button type="button" id="save-btn">Сохранить</button>
     <p id="save-state">Изменения ещё не записаны</p>
+    <form class="account-create" id="account-create">
+      <label>Имя
+        <input id="account-name" maxlength="40" autocomplete="off" required>
+      </label>
+      <label>Логин
+        <input id="account-login" maxlength="40" autocomplete="off" required>
+      </label>
+      <label>Пароль
+        <input id="account-password" type="password" maxlength="72" autocomplete="new-password" required>
+      </label>
+      <button type="submit">Создать аккаунт</button>
+    </form>
+    <ul class="account-list" id="account-list"></ul>
   </aside>
 
   <div class="lightbox" id="lightbox" hidden>
     <button type="button" class="lightbox-close" id="lightbox-close">Закрыть</button>
     <img id="lightbox-image" alt="">
+    <video id="lightbox-video" controls playsinline hidden></video>
     <p id="lightbox-caption"></p>
+  </div>
+
+  <div class="album-dialog" id="album-dialog" hidden>
+    <form class="album-create" id="album-create" role="dialog" aria-modal="true" aria-labelledby="album-dialog-title">
+      <div class="album-dialog-head">
+        <h2 id="album-dialog-title">Новый альбом</h2>
+        <button type="button" id="album-dialog-close">Закрыть</button>
+      </div>
+      <label>Название
+        <input id="album-title" maxlength="80" required>
+      </label>
+      <label>Подпись
+        <input id="album-caption" maxlength="180">
+      </label>
+      <button type="submit">Сохранить альбом</button>
+    </form>
+  </div>
+
+  <div class="auth-dialog" id="auth-dialog">
+    <form class="auth-card" id="auth-form">
+      <h2 id="auth-title">Вход</h2>
+      <label>Логин
+        <input id="auth-login" maxlength="40" autocomplete="username" required>
+      </label>
+      <label>Пароль
+        <input id="auth-password" type="password" autocomplete="current-password" required>
+      </label>
+      <p class="auth-error" id="auth-error" hidden></p>
+      <div class="auth-actions">
+        <button type="submit" id="auth-submit">Войти</button>
+      </div>
+    </form>
   </div>
 
   <p class="toast" id="toast" hidden></p>
