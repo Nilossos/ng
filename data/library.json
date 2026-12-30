@@ -23,12 +23,12 @@
         {
           "id": "yanvar-elka",
           "title": "Ёлка у окна",
-          "preview": "media/yanvar-elka-1.svg",
+          "preview": "media/yanvar-elka-a.jpg",
           "caption": "Гирлянда горела до утра, и снег за стеклом казался золотым.",
           "album": [
             {
               "id": "yanvar-elka-a",
-              "src": "media/yanvar-elka-1.svg",
+              "src": "media/yanvar-elka-a.jpg",
               "caption": "Верхушка почти касается потолка.",
               "description": "Верхушка почти касается потолка.",
               "comments": [
@@ -44,7 +44,7 @@
             },
             {
               "id": "yanvar-elka-b",
-              "src": "media/yanvar-elka-2.svg",
+              "src": "media/yanvar-elka-b.jpg",
               "caption": "Синие огни на нижних ветках.",
               "description": "Синие огни на нижних ветках.",
               "comments": [
@@ -60,7 +60,7 @@
             },
             {
               "id": "yanvar-elka-c",
-              "src": "media/yanvar-elka-3.svg",
+              "src": "media/yanvar-elka-c.jpg",
               "caption": "Старый шар с трещинкой.",
               "description": "Старый шар с трещинкой.",
               "comments": [
@@ -76,7 +76,7 @@
             },
             {
               "id": "yanvar-elka-d",
-              "src": "media/yanvar-dvor-1.svg",
+              "src": "media/yanvar-elka-d.jpg",
               "caption": "Снимок с улицы: двор в вечерних огнях.",
               "description": "Снимок с улицы: двор в вечерних огнях.",
               "comments": [
@@ -126,12 +126,12 @@
         {
           "id": "yanvar-katok",
           "title": "Каток во дворе",
-          "preview": "media/yanvar-katok-1.svg",
+          "preview": "media/yanvar-katok-a.jpg",
           "caption": "Лёд залили в новогоднюю ночь, и весь двор вышел кататься.",
           "album": [
             {
               "id": "yanvar-katok-a",
-              "src": "media/yanvar-katok-1.svg",
+              "src": "media/yanvar-katok-a.jpg",
               "caption": "Первый круг получился неровным.",
               "description": "Первый круг получился неровным.",
               "comments": [
@@ -147,7 +147,7 @@
             },
             {
               "id": "yanvar-katok-b",
-              "src": "media/yanvar-katok-2.svg",
+              "src": "media/yanvar-katok-b.jpg",
               "caption": "Следы коньков на свежем льду.",
               "description": "Следы коньков на свежем льду.",
               "comments": [
@@ -163,7 +163,7 @@
             },
             {
               "id": "yanvar-katok-c",
-              "src": "media/yanvar-katok-3.svg",
+              "src": "media/yanvar-katok-c.jpg",
               "caption": "Красные варежки на бортике.",
               "description": "Красные варежки на бортике.",
               "comments": [
@@ -179,7 +179,7 @@
             },
             {
               "id": "yanvar-katok-d",
-              "src": "media/yanvar-katok-4.svg",
+              "src": "media/yanvar-katok-d.jpg",
               "caption": "Фонарь над катком.",
               "description": "Фонарь над катком.",
               "comments": [
@@ -228,12 +228,12 @@
         {
           "id": "yanvar-stol",
           "title": "Праздничный стол",
-          "preview": "media/yanvar-stol-1.svg",
+          "preview": "media/yanvar-stol-a.jpg",
           "caption": "Тарелки стояли тесно, зато разговоры не кончались.",
           "album": [
             {
               "id": "yanvar-stol-a",
-              "src": "media/yanvar-stol-1.svg",
+              "src": "media/yanvar-stol-a.jpg",
               "caption": "Скатерть в мелкий горошек.",
               "description": "Скатерть в мелкий горошек.",
               "comments": [
@@ -249,7 +249,7 @@
             },
             {
               "id": "yanvar-stol-b",
-              "src": "media/yanvar-stol-2.svg",
+              "src": "media/yanvar-stol-b.jpg",
               "caption": "Свечи уже почти догорели.",
               "description": "Свечи уже почти догорели.",
               "comments": [
@@ -265,7 +265,7 @@
             },
             {
               "id": "yanvar-stol-c",
-              "src": "media/yanvar-stol-3.svg",
+              "src": "media/yanvar-stol-c.jpg",
               "caption": "Мандарины в синей миске.",
               "description": "Мандарины в синей миске.",
               "comments": [
@@ -281,7 +281,7 @@
             },
             {
               "id": "yanvar-stol-d",
-              "src": "media/yanvar-stol-4.svg",
+              "src": "media/yanvar-stol-d.jpg",
               "caption": "Еда, которую принесли соседи.",
               "description": "Еда, которую принесли соседи.",
               "comments": [
@@ -355,12 +355,12 @@
         {
           "id": "fevral-sneg",
           "title": "Снег до утра",
-          "preview": "media/fevral-sneg-1.svg",
+          "preview": "media/fevral-sneg-a.jpg",
           "caption": "Утром двор стал тише: снег съел все звуки.",
           "album": [
             {
               "id": "fevral-sneg-a",
-              "src": "media/fevral-sneg-1.svg",
+              "src": "media/fevral-sneg-a.jpg",
               "caption": "Свежий слой на перилах.",
               "description": "Свежий слой на перилах.",
               "comments": [
@@ -376,7 +376,7 @@
             },
             {
               "id": "fevral-sneg-b",
-              "src": "media/fevral-sneg-2.svg",
+              "src": "media/fevral-sneg-b.jpg",
               "caption": "Сугроб у подъезда.",
               "description": "Сугроб у подъезда.",
               "comments": [
@@ -392,7 +392,7 @@
             },
             {
               "id": "fevral-sneg-c",
-              "src": "media/fevral-sneg-3.svg",
+              "src": "media/fevral-sneg-c.jpg",
               "caption": "Чьи-то следы к калитке.",
               "description": "Чьи-то следы к калитке.",
               "comments": [
@@ -408,7 +408,7 @@
             },
             {
               "id": "fevral-sneg-d",
-              "src": "media/fevral-sneg-4.svg",
+              "src": "media/fevral-sneg-d.jpg",
               "caption": "Хлопья в свете фонаря.",
               "description": "Хлопья в свете фонаря.",
               "comments": [
@@ -455,12 +455,12 @@
         {
           "id": "fevral-okno",
           "title": "Окно и чай",
-          "preview": "media/fevral-okno-1.svg",
+          "preview": "media/fevral-okno-a.jpg",
           "caption": "На стекле выросли папоротники из инея.",
           "album": [
             {
               "id": "fevral-okno-a",
-              "src": "media/fevral-okno-1.svg",
+              "src": "media/fevral-okno-a.jpg",
               "caption": "Иней на нижней раме.",
               "description": "Иней на нижней раме.",
               "comments": [
@@ -476,7 +476,7 @@
             },
             {
               "id": "fevral-okno-b",
-              "src": "media/fevral-okno-2.svg",
+              "src": "media/fevral-okno-b.jpg",
               "caption": "Пар от кружки.",
               "description": "Пар от кружки.",
               "comments": [
@@ -492,7 +492,7 @@
             },
             {
               "id": "fevral-okno-c",
-              "src": "media/fevral-okno-3.svg",
+              "src": "media/fevral-okno-c.jpg",
               "caption": "Капля сбежала по стеклу.",
               "description": "Капля сбежала по стеклу.",
               "comments": [
@@ -508,7 +508,7 @@
             },
             {
               "id": "fevral-okno-d",
-              "src": "media/fevral-okno-4.svg",
+              "src": "media/fevral-okno-d.jpg",
               "caption": "Чайник уже второй раз.",
               "description": "Чайник уже второй раз.",
               "comments": [
@@ -556,12 +556,12 @@
         {
           "id": "fevral-alley",
           "title": "Тихая аллея",
-          "preview": "media/fevral-alley-1.svg",
+          "preview": "media/fevral-alley-a.jpg",
           "caption": "Дорожка между деревьями, где всегда чуть теплее.",
           "album": [
             {
               "id": "fevral-alley-a",
-              "src": "media/fevral-alley-1.svg",
+              "src": "media/fevral-alley-a.jpg",
               "caption": "Снимок аллеи с открытого источника.",
               "description": "Снимок аллеи с открытого источника.",
               "comments": [
@@ -577,7 +577,7 @@
             },
             {
               "id": "fevral-alley-b",
-              "src": "media/fevral-alley-2.svg",
+              "src": "media/fevral-alley-b.jpg",
               "caption": "Тот же день, только ближе к дому.",
               "description": "Тот же день, только ближе к дому.",
               "comments": [
@@ -593,7 +593,7 @@
             },
             {
               "id": "fevral-alley-c",
-              "src": "media/fevral-alley-3.svg",
+              "src": "media/fevral-alley-c.jpg",
               "caption": "Возвращение: окно уже светится.",
               "description": "Возвращение: окно уже светится.",
               "comments": [
@@ -661,12 +661,12 @@
         {
           "id": "mart-kapel",
           "title": "Капель с крыши",
-          "preview": "media/mart-kapel-1.svg",
+          "preview": "media/mart-kapel-a.jpg",
           "caption": "Под водостоком появилась первая лужа.",
           "album": [
             {
               "id": "mart-kapel-a",
-              "src": "media/mart-kapel-1.svg",
+              "src": "media/mart-kapel-a.jpg",
               "caption": "Капли падают ровно, как часы.",
               "description": "Капли падают ровно, как часы.",
               "comments": [
@@ -682,7 +682,7 @@
             },
             {
               "id": "mart-kapel-b",
-              "src": "media/mart-kapel-2.svg",
+              "src": "media/mart-kapel-b.jpg",
               "caption": "Лужа отражает небо.",
               "description": "Лужа отражает небо.",
               "comments": [
@@ -698,7 +698,7 @@
             },
             {
               "id": "mart-kapel-c",
-              "src": "media/mart-kapel-3.svg",
+              "src": "media/mart-kapel-c.jpg",
               "caption": "Сосулька у карниза.",
               "description": "Сосулька у карниза.",
               "comments": [
@@ -714,7 +714,7 @@
             },
             {
               "id": "mart-kapel-d",
-              "src": "media/mart-kapel-4.svg",
+              "src": "media/mart-kapel-d.jpg",
               "caption": "Ручей вдоль бордюра.",
               "description": "Ручей вдоль бордюра.",
               "comments": [
@@ -761,12 +761,12 @@
         {
           "id": "mart-park",
           "title": "Парк после оттепели",
-          "preview": "media/mart-park-1.svg",
+          "preview": "media/mart-park-a.jpg",
           "caption": "Скамейки ещё холодные, но гулять уже можно без варежек.",
           "album": [
             {
               "id": "mart-park-a",
-              "src": "media/mart-park-1.svg",
+              "src": "media/mart-park-a.jpg",
               "caption": "Мокрые дорожки.",
               "description": "Мокрые дорожки.",
               "comments": [
@@ -782,7 +782,7 @@
             },
             {
               "id": "mart-park-b",
-              "src": "media/mart-park-2.svg",
+              "src": "media/mart-park-b.jpg",
               "caption": "Аллея после дождя со снегом.",
               "description": "Аллея после дождя со снегом.",
               "comments": [
@@ -798,7 +798,7 @@
             },
             {
               "id": "mart-park-c",
-              "src": "media/mart-park-3.svg",
+              "src": "media/mart-park-c.jpg",
               "caption": "Скамейка у пруда.",
               "description": "Скамейка у пруда.",
               "comments": [
@@ -814,7 +814,7 @@
             },
             {
               "id": "mart-park-d",
-              "src": "media/mart-park-4.svg",
+              "src": "media/mart-park-d.jpg",
               "caption": "Почки на кустах.",
               "description": "Почки на кустах.",
               "comments": [
@@ -862,12 +862,12 @@
         {
           "id": "mart-light",
           "title": "Длинный свет",
-          "preview": "media/mart-light-1.svg",
+          "preview": "media/mart-light-a.jpg",
           "caption": "Вечер стал длиннее, и улица уже не кажется зимней.",
           "album": [
             {
               "id": "mart-light-a",
-              "src": "media/mart-light-1.svg",
+              "src": "media/mart-light-a.jpg",
               "caption": "Открытый снимок вечернего света.",
               "description": "Открытый снимок вечернего света.",
               "comments": [
@@ -883,7 +883,7 @@
             },
             {
               "id": "mart-light-b",
-              "src": "media/mart-light-2.svg",
+              "src": "media/mart-light-b.jpg",
               "caption": "Парк в тот же час.",
               "description": "Парк в тот же час.",
               "comments": [
@@ -899,7 +899,7 @@
             },
             {
               "id": "mart-light-c",
-              "src": "media/mart-light-3.svg",
+              "src": "media/mart-light-c.jpg",
               "caption": "Лужа у дома.",
               "description": "Лужа у дома.",
               "comments": [
